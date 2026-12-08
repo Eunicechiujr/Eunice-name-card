@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Eunice Chiu Jia Rou // Creative Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      background: #e8f3f5;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #caustics-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    #canvas-container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #canvas-container:active { cursor: grabbing; }
+
+    .hud-top {
+      position: fixed;
+      top: max(18px, env(safe-area-inset-top));
+      left: max(20px, env(safe-area-inset-left));
+      right: max(20px, env(safe-area-inset-right));
+      z-index: 5;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #4a727d;
+      pointer-events: none;
+    }
+
+    .hud-bottom {
+      position: fixed;
+      bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 14px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(30, 126, 152, 0.22);
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(22, 91, 110, 0.08);
+      font-size: 12px;
+      color: #165b6e;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+    }
+    .btn {
+      background: #1e7e98;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      transition: transform 0.15s, background 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover { background: #166378; transform: translateY(-1px); }
+    .btn:active { transform: scale(0.97); }
+    .btn.secondary { background: rgba(30, 126, 152, 0.12); color: #166378; }
+    .btn.secondary:hover { background: rgba(30, 126, 152, 0.22); }
+
+    #hover-tip {
+      position: fixed;
+      pointer-events: none;
+      background: #166378;
+      color: #fff;
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      opacity: 0;
+      transition: opacity 0.15s;
+      transform: translate(12px, 12px);
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+
+    @media (max-width: 600px) {
+      .hud-top {
+        font-size: 10px;
+        letter-spacing: 0.11em;
+        text-align: center;
+      }
+      .hud-bottom {
+        padding: 7px 11px;
+        gap: 8px;
+      }
+      .btn {
+        padding: 8px 13px;
+        font-size: 11.5px;
+      }
+      #hover-tip {
+        display: none;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="caustics-bg"></canvas>
+
+  <div class="hud-top">
+    <span>EUNICE CHIU JIA ROU // CREATIVE HUB</span>
+  </div>
+
+  <div id="hover-tip">Open Link</div>
+  <div id="canvas-container"></div>
+
+  <div class="hud-bottom">
+    <button class="btn" id="flip-btn">Flip to Links (01–05)</button>
+    <button class="btn secondary" id="reset-btn">Reset View</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // ==========================================
+    // 1. Links & Icon Config (LinkedIn & Behance Updated)
+    // ==========================================
+    const LINKS_DATA = [
+      { num: '1', code: '01', label: 'Resume',    iconType: 'star',      color: '#1e7e98', url: 'https://your-resume-link.com' },
+      { num: '2', code: '02', label: 'LinkedIn',  iconType: 'linkedin',  color: '#0a66c2', url: 'https://www.linkedin.com/in/eunice-chiu-04505b2bb' },
+      { num: '3', code: '03', label: 'Portfolio', iconType: 'star',      color: '#2b8a9e', url: 'https://your-portfolio.com' },
+      { num: '4', code: '04', label: 'Behance',   iconType: 'behance',   color: '#0057ff', url: 'https://www.behance.net/Eunicechiujr' },
+      { num: '5', code: '05', label: 'Instagram', iconType: 'instagram', color: '#166378', url: 'https://www.instagram.com' }
+    ];
+
+    const AUDIO_FILE_PATH = './bgm.mp3';
+
+    await document.fonts.ready;
+
+    // ==========================================
+    // 2. Light, Airy Animated Water Caustics Background (WebGL Shader)
+    // ==========================================
+    const bgCanvas = document.getElementById('caustics-bg');
+    const gl = bgCanvas.getContext('webgl');
+
+    const vertSrc = `
+      attribute vec2 a_pos;
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    const fragSrc = `
+      precision highp float;
+      uniform vec2 u_res;
+      uniform float u_time;
+
+      vec2 hash2(vec2 p) {
+        return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+      }
+
+      float voronoiCaustic(vec2 uv, float t) {
+        vec2 i = floor(uv);
+        vec2 f = fract(uv);
+        float d1 = 8.0;
+        float d2 = 8.0;
+
+        for (int y = -1; y <= 1; y++) {
+          for (int x = -1; x <= 1; x++) {
+            vec2 neighbor = vec2(float(x), float(y));
+            vec2 pt = hash2(i + neighbor);
+            pt = 0.5 + 0.42 * sin(t + 6.2831 * pt);
+            vec2 diff = neighbor + pt - f;
+            float dist = length(diff);
+            if (dist < d1) {
+              d2 = d1;
+              d1 = dist;
+            } else if (dist < d2) {
+              d2 = dist;
+            }
+          }
+        }
+        float edge = d2 - d1;
+        return pow(clamp(1.0 - edge * 2.6, 0.0, 1.0), 3.4);
+      }
+
+      void main() {
+        vec2 uv = gl_FragCoord.xy / u_res.xy;
+        float aspect = u_res.x / u_res.y;
+        float scale = aspect < 1.0 ? 3.2 : 4.2;
+        vec2 p = vec2(uv.x * aspect, uv.y) * scale;
+
+        float t = u_time * 0.48;
+        vec2 warp = vec2(
+          sin(p.y * 1.4 + t * 0.9) + cos(p.x * 1.1 - t * 0.7),
+          cos(p.x * 1.3 + t * 0.8) - sin(p.y * 1.2 - t * 0.6)
+        ) * 0.16;
+
+        float c1 = voronoiCaustic(p + warp, t);
+        float c2 = voronoiCaustic(p * 1.45 - warp * 0.8 + vec2(3.1, 1.7), t * 1.15);
+        float caustic = clamp(c1 * 0.72 + c2 * 0.48, 0.0, 1.0);
+
+        vec3 shallowTop = vec3(0.92, 0.965, 0.975);
+        vec3 waterBody  = vec3(0.77, 0.895, 0.925);
+        vec3 baseWater  = mix(waterBody, shallowTop, uv.y * 0.65 + 0.18);
+
+        vec3 lightFilament = vec3(0.99, 1.0, 0.985);
+        vec3 color = mix(baseWater, lightFilament, caustic * 0.56);
+
+        float centerDist = distance(uv, vec2(0.5, 0.52));
+        color += vec3(0.035, 0.045, 0.05) * (1.0 - smoothstep(0.0, 0.65, centerDist));
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    }
+
+    const bgProgram = gl.createProgram();
+    gl.attachShader(bgProgram, compileShader(gl.VERTEX_SHADER, vertSrc));
+    gl.attachShader(bgProgram, compileShader(gl.FRAGMENT_SHADER, fragSrc));
+    gl.linkProgram(bgProgram);
+    gl.useProgram(bgProgram);
+
+    const quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    const aPosLoc = gl.getAttribLocation(bgProgram, 'a_pos');
+    gl.enableVertexAttribArray(aPosLoc);
+    gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
+
+    const uResLoc = gl.getUniformLocation(bgProgram, 'u_res');
+    const uTimeLoc = gl.getUniformLocation(bgProgram, 'u_time');
+
+    function resizeBg() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      bgCanvas.width = window.innerWidth * dpr;
+      bgCanvas.height = window.innerHeight * dpr;
+      gl.viewport(0, 0, bgCanvas.width, bgCanvas.height);
+    }
+    resizeBg();
+
+    // ==========================================
+    // 3. Local MP3 Autoplay + Realistic Vinyl Pitch & Soft Scratch Audio
+    // ==========================================
+    class LocalVinylAudioEngine {
+      constructor(src) {
+        this.audio = new Audio(src);
+        this.audio.loop = true;
+        this.audio.volume = 0.65;
+        this.audio.preservesPitch = false;
+
+        this.ctx = null;
+        this.scratchGain = null;
+        this.scratchFilter = null;
+      }
+
+      initScratchSynth() {
+        if (this.ctx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+
+        const bufferSize = this.ctx.sampleRate * 2;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          data[i] = (lastOut + 0.04 * white) / 1.04;
+          lastOut = data[i];
+          data[i] *= 2.4;
+        }
+
+        const noiseSource = this.ctx.createBufferSource();
+        noiseSource.buffer = noiseBuffer;
+        noiseSource.loop = true;
+
+        this.scratchFilter = this.ctx.createBiquadFilter();
+        this.scratchFilter.type = 'bandpass';
+        this.scratchFilter.frequency.value = 620;
+        this.scratchFilter.Q.value = 2.4;
+
+        this.scratchGain = this.ctx.createGain();
+        this.scratchGain.gain.value = 0.0;
+
+        noiseSource.connect(this.scratchFilter);
+        this.scratchFilter.connect(this.scratchGain);
+        this.scratchGain.connect(this.ctx.destination);
+        noiseSource.start();
+      }
+
+      tryPlay() {
+        this.initScratchSynth();
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.audio.paused) {
+          this.audio.play().catch(() => {});
+        }
+      }
+
+      updateScratch(velocity, isDragging) {
+        const speed = Math.abs(velocity);
+
+        if (isDragging || speed > 0.0015) {
+          const targetRate = THREE.MathUtils.clamp(1.0 + velocity * 7.5, 0.55, 1.55);
+          this.audio.playbackRate += (targetRate - this.audio.playbackRate) * 0.25;
+        } else {
+          this.audio.playbackRate += (1.0 - this.audio.playbackRate) * 0.14;
+        }
+
+        if (!this.ctx || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        if (speed > 0.0015) {
+          const targetGain = Math.min(0.038, speed * 0.36);
+          const targetFreq = Math.min(1700, 420 + speed * 13500);
+          this.scratchGain.gain.setTargetAtTime(targetGain, now, 0.025);
+          this.scratchFilter.frequency.setTargetAtTime(targetFreq, now, 0.025);
+        } else {
+          this.scratchGain.gain.setTargetAtTime(0.0, now, 0.06);
+        }
+      }
+    }
+
+    const vinylAudio = new LocalVinylAudioEngine(AUDIO_FILE_PATH);
+    vinylAudio.tryPlay();
+    ['pointerdown', 'keydown', 'touchstart'].forEach((evt) => {
+      window.addEventListener(evt, () => vinylAudio.tryPlay(), { passive: true });
+    });
+
+    // ==========================================
+    // 4. Three.js Scene & Responsive Multi-Device Camera
+    // ==========================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 100);
+
+    function getResponsiveCameraSettings() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const aspect = w / h;
+      const fovRad = THREE.MathUtils.degToRad(36);
+
+      const targetWidth = 3.55;
+      const targetHeight = 3.75;
+
+      const distForHeight = (targetHeight / 2) / Math.tan(fovRad / 2);
+      const distForWidth = (targetWidth / 2) / (Math.tan(fovRad / 2) * aspect);
+
+      const z = Math.max(6.2, distForHeight, distForWidth);
+      const y = aspect < 0.75 ? 0.22 : 0.15;
+      return { x: 0, y, z };
+    }
+
+    const initCam = getResponsiveCameraSettings();
+    camera.position.set(initCam.x, initCam.y, initCam.z);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+    keyLight.position.set(2.8, 5.5, 5.8);
+    scene.add(keyLight);
+
+    const glintLight = new THREE.PointLight(0xffffff, 2.5, 12);
+    glintLight.position.set(1.2, 1.8, 2.6);
+    scene.add(glintLight);
+
+    const rimLight = new THREE.DirectionalLight(0xe0f2fe, 0.85);
+    rimLight.position.set(-4, -3, -5);
+    scene.add(rimLight);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 13.5;
+
+    // ==========================================
+    // 5. 3D Iridescent Pearls
+    // ==========================================
+    const pearlMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0xfbf9f6,
+      roughness: 0.11,
+      metalness: 0.06,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      iridescence: 0.94,
+      iridescenceIOR: 1.38,
+      iridescenceThicknessRange: [180, 480],
+      reflectivity: 1.0
+    });
+
+    function add3DVinylPearl(parentGroup, canvasX, canvasY, radiusPx, isBack = false) {
+      const scale = 2.88 / 1024;
+      const x3d = (canvasX - 512) * scale;
+      const y3d = (512 - canvasY) * scale;
+      const r3d = radiusPx * scale;
+
+      const geo = new THREE.SphereGeometry(r3d, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.62);
+      geo.rotateX(Math.PI / 2);
+
+      const mesh = new THREE.Mesh(geo, pearlMaterial);
+      if (isBack) {
+        mesh.rotation.y = Math.PI;
+        mesh.position.set(-x3d, y3d, -0.011);
+      } else {
+        mesh.position.set(x3d, y3d, 0.011);
+      }
+      parentGroup.add(mesh);
+    }
+
+    function add3DSleevePearl(parentGroup, canvasX, canvasY, radiusPx, isBack = false) {
+      const scaleX = 3.08 / 1024;
+      const scaleY = 1.54 / 520;
+      const x3d = (canvasX - 512) * scaleX;
+      const y3d = (260 - canvasY) * scaleY;
+      const r3d = radiusPx * scaleX;
+
+      const geo = new THREE.SphereGeometry(r3d, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62);
+      geo.rotateX(Math.PI / 2);
+
+      const mesh = new THREE.Mesh(geo, pearlMaterial);
+      if (isBack) {
+        mesh.rotation.y = Math.PI;
+        mesh.position.set(-x3d, y3d, -0.037);
+      } else {
+        mesh.position.set(x3d, y3d, 0.037);
+      }
+      parentGroup.add(mesh);
+    }
+
+    // ==========================================
+    // 6. Calligraphic Signature & Star Helpers
+    // ==========================================
+    function drawCalligraphicStroke(ctx, points, maxWidth, minWidth = 1.8) {
+      for (let i = 0; i < points.length - 1; i++) {
+        const t = i / (points.length - 1);
+        const pressure = Math.sin(Math.pow(t, 0.72) * Math.PI);
+        const w = minWidth + (maxWidth - minWidth) * pressure;
+        ctx.beginPath();
+        ctx.moveTo(points[i][0], points[i][1]);
+        ctx.lineTo(points[i + 1][0], points[i + 1][1]);
+        ctx.lineWidth = w;
+        ctx.stroke();
+      }
+    }
+
+    function sampleCubicBezier(p0, p1, p2, p3, steps = 42) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const mt = 1 - t;
+        const x = mt * mt * mt * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t * t * t * p3[0];
+        const y = mt * mt * mt * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t * t * t * p3[1];
+        pts.push([x, y]);
+      }
+      return pts;
+    }
+
+    function drawDashSignature(ctx) {
+      ctx.save();
+      ctx.translate(515, 250);
+      ctx.rotate(-0.11);
+      ctx.scale(0.86, 0.86);
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
+
+      const eTop = sampleCubicBezier([-18, -158], [-135, -172], [-255, -55], [-232, 8], 46);
+      drawCalligraphicStroke(ctx, eTop, 13.5, 2.0);
+
+      const eMid = sampleCubicBezier([-232, 8], [-212, 42], [-135, 16], [-78, -14], 32);
+      drawCalligraphicStroke(ctx, eMid, 11.0, 2.2);
+
+      const eBot = sampleCubicBezier([-86, -10], [-168, 42], [-265, 138], [-236, 174], 46);
+      drawCalligraphicStroke(ctx, eBot, 13.5, 1.8);
+
+      const eSweep = sampleCubicBezier([-236, 174], [-208, 196], [-102, 86], [-42, 4], 46);
+      drawCalligraphicStroke(ctx, eSweep, 12.0, 1.5);
+
+      const u1 = sampleCubicBezier([-42, 4], [-46, 26], [-32, 34], [-14, 24], 24);
+      drawCalligraphicStroke(ctx, u1, 9.2, 2.0);
+      const u2 = sampleCubicBezier([-14, 24], [0, 12], [8, -4], [12, -14], 20);
+      drawCalligraphicStroke(ctx, u2, 7.5, 1.5);
+      const u3 = sampleCubicBezier([12, -14], [8, 8], [10, 24], [26, 23], 22);
+      drawCalligraphicStroke(ctx, u3, 8.8, 1.8);
+
+      const n1 = sampleCubicBezier([44, -12], [40, 4], [36, 18], [35, 25], 20);
+      drawCalligraphicStroke(ctx, n1, 8.8, 1.8);
+      const n2 = sampleCubicBezier([37, 8], [52, -14], [74, -16], [76, 4], 26);
+      drawCalligraphicStroke(ctx, n2, 9.5, 2.0);
+      const n3 = sampleCubicBezier([76, 4], [78, 16], [76, 25], [90, 23], 18);
+      drawCalligraphicStroke(ctx, n3, 8.0, 1.5);
+
+      const i1 = sampleCubicBezier([112, -4], [107, 10], [104, 22], [118, 25], 20);
+      drawCalligraphicStroke(ctx, i1, 8.5, 1.6);
+
+      const iDot = sampleCubicBezier([116, -24], [122, -28], [128, -32], [134, -35], 12);
+      drawCalligraphicStroke(ctx, iDot, 7.2, 1.5);
+
+      const c1 = sampleCubicBezier([182, 12], [156, -2], [136, 14], [140, 32], 24);
+      drawCalligraphicStroke(ctx, c1, 9.2, 1.8);
+      const c2 = sampleCubicBezier([140, 32], [144, 46], [166, 48], [184, 38], 20);
+      drawCalligraphicStroke(ctx, c2, 8.2, 1.4);
+
+      const eEnd1 = sampleCubicBezier([196, 48], [218, 48], [232, 36], [224, 26], 22);
+      drawCalligraphicStroke(ctx, eEnd1, 8.2, 1.8);
+      const eEnd2 = sampleCubicBezier([224, 26], [212, 18], [192, 30], [194, 50], 22);
+      drawCalligraphicStroke(ctx, eEnd2, 9.2, 2.0);
+      const eEnd3 = sampleCubicBezier([194, 50], [196, 68], [226, 72], [268, 56], 28);
+      drawCalligraphicStroke(ctx, eEnd3, 8.5, 1.0);
+
+      ctx.restore();
+    }
+
+    function drawHalftoneStar(ctx, cx, cy, outerR, innerR, rotDeg, color, alpha = 0.52) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((rotDeg * Math.PI) / 180);
+
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.clip();
+
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha;
+      const step = 7;
+      for (let x = -outerR; x <= outerR; x += step) {
+        for (let y = -outerR; y <= outerR; y += step) {
+          ctx.fillRect(x, y, 4.2, 4.2);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawOutlineStar(ctx, cx, cy, outerR, innerR, rotDeg, color, alpha = 0.55) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((rotDeg * Math.PI) / 180);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSparkleStar(ctx, cx, cy, r, color = '#ffffff', alpha = 0.9) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.quadraticCurveTo(0, 0, r * 0.72, 0);
+      ctx.quadraticCurveTo(0, 0, 0, r);
+      ctx.quadraticCurveTo(0, 0, -r * 0.72, 0);
+      ctx.quadraticCurveTo(0, 0, 0, -r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCleanDarkVinylBase(ctx) {
+      const cx = 512, cy = 512;
+
+      ctx.fillStyle = '#070709';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      const sheen = ctx.createConicGradient(-0.72, cx, cy);
+      sheen.addColorStop(0.00, 'rgba(255, 255, 255, 0.00)');
+      sheen.addColorStop(0.09, 'rgba(255, 255, 255, 0.16)');
+      sheen.addColorStop(0.18, 'rgba(255, 255, 255, 0.00)');
+      sheen.addColorStop(0.50, 'rgba(255, 255, 255, 0.00)');
+      sheen.addColorStop(0.59, 'rgba(255, 255, 255, 0.15)');
+      sheen.addColorStop(0.68, 'rgba(255, 255, 255, 0.00)');
+      sheen.addColorStop(1.00, 'rgba(255, 255, 255, 0.00)');
+
+      ctx.fillStyle = sheen;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 496, 0, Math.PI * 2);
+      ctx.fill();
+
+      const subtleRings = [205, 245, 290, 338, 385, 432, 468, 486];
+      subtleRings.forEach((r, i) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = i % 2 === 0
+          ? 'rgba(255, 255, 255, 0.065)'
+          : 'rgba(255, 255, 255, 0.032)';
+        ctx.lineWidth = i === 2 || i === 5 ? 1.5 : 0.9;
+        ctx.stroke();
+      });
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 495, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 172, 0, Math.PI * 2);
+      ctx.fillStyle = '#ebe9e4';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 156, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.07)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = '#111113';
+      ctx.fill();
+    }
+
+    // ==========================================
+    // 7. Front & Back Vinyl Textures
+    // ==========================================
+    function createVinylFrontTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      drawCleanDarkVinylBase(ctx);
+
+      drawHalftoneStar(ctx, 185, 235, 52, 22, -15, '#1e7e98', 0.65);
+      drawOutlineStar(ctx, 215, 385, 36, 15, 18, '#7dd3fc', 0.55);
+      drawHalftoneStar(ctx, 325, 110, 32, 14, -22, '#38bdf8', 0.52);
+      drawSparkleStar(ctx, 265, 145, 18, '#ffffff', 0.95);
+      drawSparkleStar(ctx, 115, 340, 14, '#bae6fd', 0.88);
+      drawSparkleStar(ctx, 165, 165, 12, '#ffffff', 0.85);
+
+      drawOutlineStar(ctx, 845, 325, 62, 26, 20, '#38bdf8', 0.58);
+      drawHalftoneStar(ctx, 900, 440, 40, 17, -12, '#7dd3fc', 0.55);
+      drawHalftoneStar(ctx, 645, 96, 34, 15, 14, '#38bdf8', 0.52);
+      drawOutlineStar(ctx, 795, 185, 28, 12, -10, '#bae6fd', 0.5);
+      drawSparkleStar(ctx, 695, 132, 20, '#ffffff', 0.95);
+      drawSparkleStar(ctx, 895, 245, 16, '#bae6fd', 0.9);
+      drawSparkleStar(ctx, 815, 425, 13, '#ffffff', 0.85);
+
+      drawDashSignature(ctx);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.center.set(0.5, 0.5);
+      tex.rotation = Math.PI / 2;
+      return tex;
+    }
+
+    function createVinylBackTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      drawCleanDarkVinylBase(ctx);
+
+      drawHalftoneStar(ctx, 130, 460, 46, 19, -14, '#1e7e98', 0.55);
+      drawHalftoneStar(ctx, 894, 460, 46, 19, 14, '#1e7e98', 0.55);
+      drawOutlineStar(ctx, 210, 620, 48, 20, 18, '#7dd3fc', 0.5);
+      drawOutlineStar(ctx, 814, 620, 48, 20, -18, '#7dd3fc', 0.5);
+      drawHalftoneStar(ctx, 350, 820, 56, 24, -12, '#38bdf8', 0.48);
+      drawHalftoneStar(ctx, 674, 820, 56, 24, 12, '#38bdf8', 0.48);
+
+      drawSparkleStar(ctx, 112, 385, 14, '#ffffff', 0.85);
+      drawSparkleStar(ctx, 912, 385, 14, '#ffffff', 0.85);
+      drawSparkleStar(ctx, 155, 540, 13, '#bae6fd', 0.85);
+      drawSparkleStar(ctx, 869, 540, 13, '#bae6fd', 0.85);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.center.set(0.5, 0.5);
+      tex.rotation = Math.PI / 2;
+      return tex;
+    }
+
+    function createFrontPrintOverlayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 520;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 1024, 520);
+
+      drawHalftoneStar(ctx, 340, 210, 220, 95, -18, '#bae6fd', 0.52);
+      drawHalftoneStar(ctx, 115, 410, 52, 22, 12, '#7dd3fc', 0.55);
+      drawHalftoneStar(ctx, 880, 145, 58, 25, -10, '#e0f2fe', 0.55);
+
+      ctx.save();
+      ctx.translate(645, 365);
+      ctx.rotate(-0.32);
+      const outerR = 310, innerR = 132;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#f8f7f4';
+      ctx.fill();
+
+      ctx.setLineDash([12, 10]);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#156075';
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#e0f7fa';
+      ctx.font = 'bold 17px "Space Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('DESIGNER', 65, 85);
+      ctx.fillText('DREAMER', 300, 435);
+      ctx.textAlign = 'right';
+      ctx.fillText('CREATIVE', 955, 225);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createBackPrintOverlayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 520;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 1024, 520);
+
+      drawHalftoneStar(ctx, 430, 310, 310, 130, 22, '#bae6fd', 0.45);
+      drawHalftoneStar(ctx, 45, 110, 85, 36, -15, '#ffffff', 0.65);
+      drawHalftoneStar(ctx, 985, 235, 58, 25, 15, '#7dd3fc', 0.55);
+
+      LINKS_DATA.forEach((item, i) => {
+        const y = 115 + i * 74;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 28px "Space Mono", monospace';
+
+        ctx.textAlign = 'left';
+        ctx.fillText(item.code, 185, y);
+
+        ctx.textAlign = 'right';
+        ctx.fillText(item.label, 910, y);
+      });
+
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText('©2026 EUNICE CHIU ARCHIVE', 985, 495);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Custom Brand Icon Drawing Helpers for Mini Poster Cards
+    function drawCardBrandIcon(ctx, iconType, cx, cy) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      if (iconType === 'linkedin') {
+        // LinkedIn rounded square badge + bold "in"
+        const size = 66;
+        const r = 13;
+        ctx.fillStyle = '#0f4c5c';
+        ctx.beginPath();
+        ctx.roundRect(-size / 2, -size / 2, size, size, r);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 42px Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('in', 0, 3);
+      } else if (iconType === 'behance') {
+        // Behance "Bē" emblem with macron bar over e
+        ctx.fillStyle = '#0f4c5c';
+        ctx.font = 'bold 54px Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Bē', 0, 4);
+
+        // Crisp Behance top bar above "e"
+        ctx.fillRect(6, -24, 24, 5.5);
+      } else if (iconType === 'instagram') {
+        // Instagram rounded camera glyph
+        const size = 66;
+        const r = 17;
+        ctx.strokeStyle = '#0f4c5c';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.roundRect(-size / 2, -size / 2, size, size, r);
+        ctx.stroke();
+
+        // Center lens ring
+        ctx.beginPath();
+        ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Top-right viewfinder dot
+        ctx.fillStyle = '#0f4c5c';
+        ctx.beginPath();
+        ctx.arc(18.5, -18.5, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Default halftone star for Resume & Portfolio
+        drawHalftoneStar(ctx, 0, 0, 44, 19, 12, '#0f4c5c', 0.42);
+      }
+
+      ctx.restore();
+    }
+
+    function createMiniPosterTexture(item) {
+      const c = document.createElement('canvas');
+      c.width = 320; c.height = 380;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 380);
+      grad.addColorStop(0, '#e0f7fa');
+      grad.addColorStop(0.55, '#a7e8f2');
+      grad.addColorStop(1, item.color);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 320, 380);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, 310, 370);
+
+      // Subtle background star texture
+      drawHalftoneStar(ctx, 160, 180, 92, 40, 12, '#1e7e98', 0.14);
+
+      // Top index code (01-05)
+      ctx.fillStyle = '#0f4c5c';
+      ctx.font = 'bold 28px "Space Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(item.code, 160, 74);
+
+      // Center custom brand logo (LinkedIn / Behance / Instagram / Star)
+      drawCardBrandIcon(ctx, item.iconType, 160, 175);
+
+      // Bottom label & open hint
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 31px Helvetica, Arial';
+      ctx.fillText(item.label, 160, 295);
+
+      ctx.font = '15px "Space Mono", monospace';
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillText('OPEN ↗', 160, 338);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // ==========================================
+    // 8. Assemble 3D Disc, Sleeve & 3D Glinting Pearls
+    // ==========================================
+    const cardGroup = new THREE.Group();
+    scene.add(cardGroup);
+
+    const discAssembly = new THREE.Group();
+    discAssembly.position.set(0, 0.48, 0);
+    cardGroup.add(discAssembly);
+
+    const vinylGeo = new THREE.CylinderGeometry(1.44, 1.44, 0.022, 80);
+    vinylGeo.rotateX(Math.PI / 2);
+
+    const vinylFrontMat = new THREE.MeshPhysicalMaterial({
+      map: createVinylFrontTexture(),
+      roughness: 0.34,
+      metalness: 0.15,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.22
+    });
+    const vinylBackMat = new THREE.MeshPhysicalMaterial({
+      map: createVinylBackTexture(),
+      roughness: 0.34,
+      metalness: 0.15,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.22
+    });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.35 });
+
+    const vinylMesh = new THREE.Mesh(vinylGeo, [edgeMat, vinylFrontMat, vinylBackMat]);
+    discAssembly.add(vinylMesh);
+
+    // Front vinyl 3D pearls
+    add3DVinylPearl(discAssembly, 135, 445, 17, false);
+    add3DVinylPearl(discAssembly, 178, 412, 8.5, false);
+    add3DVinylPearl(discAssembly, 232, 182, 11, false);
+    add3DVinylPearl(discAssembly, 360, 125, 14, false);
+    add3DVinylPearl(discAssembly, 645, 118, 10, false);
+    add3DVinylPearl(discAssembly, 738, 162, 23, false);
+    add3DVinylPearl(discAssembly, 785, 208, 14, false);
+    add3DVinylPearl(discAssembly, 825, 315, 8, false);
+    add3DVinylPearl(discAssembly, 938, 375, 11, false);
+    add3DVinylPearl(discAssembly, 945, 525, 15, false);
+
+    // Back vinyl 3D pearls
+    add3DVinylPearl(discAssembly, 108, 425, 15, true);
+    add3DVinylPearl(discAssembly, 142, 458, 8, true);
+    add3DVinylPearl(discAssembly, 916, 425, 15, true);
+    add3DVinylPearl(discAssembly, 882, 458, 8, true);
+    add3DVinylPearl(discAssembly, 175, 585, 13, true);
+    add3DVinylPearl(discAssembly, 849, 585, 13, true);
+    add3DVinylPearl(discAssembly, 285, 765, 16, true);
+    add3DVinylPearl(discAssembly, 739, 765, 16, true);
+
+    // Pantone 2027 Aqua Splash Frosted Translucent Sleeve
+    const sleeveGroup = new THREE.Group();
+    sleeveGroup.position.set(0, -0.58, 0);
+    cardGroup.add(sleeveGroup);
+
+    const aquaSplashFrostedMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1e7e98,
+      transparent: true,
+      opacity: 0.80,
+      roughness: 0.48,
+      metalness: 0.02,
+      ior: 1.49,
+      reflectivity: 0.32,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.42,
+      depthWrite: false
+    });
+
+    const sleeveGeo = new THREE.BoxGeometry(3.08, 1.54, 0.072);
+    const frostedBox = new THREE.Mesh(sleeveGeo, aquaSplashFrostedMat);
+    sleeveGroup.add(frostedBox);
+
+    const frontPrintMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.08, 1.54),
+      new THREE.MeshStandardMaterial({
+        map: createFrontPrintOverlayTexture(),
+        transparent: true,
+        roughness: 0.55,
+        depthWrite: false
+      })
+    );
+    frontPrintMesh.position.z = 0.037;
+    sleeveGroup.add(frontPrintMesh);
+
+    const backPrintMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.08, 1.54),
+      new THREE.MeshStandardMaterial({
+        map: createBackPrintOverlayTexture(),
+        transparent: true,
+        roughness: 0.55,
+        depthWrite: false
+      })
+    );
+    backPrintMesh.position.z = -0.037;
+    backPrintMesh.rotation.y = Math.PI;
+    sleeveGroup.add(backPrintMesh);
+
+    // Sleeve front & back 3D pearls
+    add3DSleevePearl(sleeveGroup, 55, 130, 6.5, false);
+    add3DSleevePearl(sleeveGroup, 165, 415, 6.5, false);
+    add3DSleevePearl(sleeveGroup, 645, 42, 7.5, false);
+    add3DSleevePearl(sleeveGroup, 815, 240, 14, false);
+    add3DSleevePearl(sleeveGroup, 850, 258, 7.5, false);
+    add3DSleevePearl(sleeveGroup, 945, 455, 7.5, false);
+
+    add3DSleevePearl(sleeveGroup, 182, 48, 8, true);
+    add3DSleevePearl(sleeveGroup, 645, 65, 6.5, true);
+    add3DSleevePearl(sleeveGroup, 565, 265, 12, true);
+    add3DSleevePearl(sleeveGroup, 145, 445, 15, true);
+    add3DSleevePearl(sleeveGroup, 105, 415, 7.5, true);
+    add3DSleevePearl(sleeveGroup, 905, 390, 6.5, true);
+    add3DSleevePearl(sleeveGroup, 955, 455, 8.5, true);
+
+    // Back 1–5 Cards (upright at top arc of back vinyl, spaced apart)
+    const backCardsGroup = new THREE.Group();
+    discAssembly.add(backCardsGroup);
+
+    const interactiveCards = [];
+    const angles = [0.96, 0.48, 0.0, -0.48, -0.96];
+    const flushRadius = 1.02;
+
+    LINKS_DATA.forEach((item, idx) => {
+      const theta = angles[idx];
+      const holder = new THREE.Group();
+
+      holder.position.set(
+        Math.sin(theta) * flushRadius,
+        Math.cos(theta) * flushRadius,
+        -0.013
+      );
+      holder.rotation.z = -theta;
+
+      const posterGeo = new THREE.PlaneGeometry(0.36, 0.44);
+      const posterMat = new THREE.MeshStandardMaterial({
+        map: createMiniPosterTexture(item),
+        roughness: 0.35,
+        side: THREE.FrontSide
+      });
+      const posterMesh = new THREE.Mesh(posterGeo, posterMat);
+      posterMesh.rotation.y = Math.PI;
+      posterMesh.userData = { url: item.url, label: `${item.code} ${item.label}` };
+      holder.add(posterMesh);
+      interactiveCards.push(posterMesh);
+
+      const numCanvas = document.createElement('canvas');
+      numCanvas.width = 64; numCanvas.height = 64;
+      const nCtx = numCanvas.getContext('2d');
+      nCtx.fillStyle = '#ffffff';
+      nCtx.font = 'bold 38px "Space Mono", monospace';
+      nCtx.textAlign = 'center';
+      nCtx.textBaseline = 'middle';
+      nCtx.fillText(item.num, 32, 32);
+
+      const numMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.15, 0.15),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(numCanvas), transparent: true, side: THREE.FrontSide })
+      );
+      numMesh.position.set(0, -0.30, -0.002);
+      numMesh.rotation.y = Math.PI;
+      holder.add(numMesh);
+
+      backCardsGroup.add(holder);
+    });
+
+    // ==========================================
+    // 9. Touch & Mouse DJ Vinyl Scratching + Card Click
+    // ==========================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const hoverTip = document.getElementById('hover-tip');
+
+    let hoveredCard = null;
+    let activeClickedCard = null;
+    let isScratching = false;
+    let activePointerId = null;
+    let lastClientX = 0;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    const UPRIGHT_ANGLE = 0;
+    let discAngle = UPRIGHT_ANGLE;
+    let discVelocity = 0;
+
+    function updatePointerNDC(e) {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    }
+
+    function isViewingBack() {
+      const camDir = new THREE.Vector3();
+      camera.getWorldPosition(camDir);
+      cardGroup.worldToLocal(camDir);
+      return camDir.z < 0;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (activePointerId !== null) return;
+      activePointerId = e.pointerId;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      lastClientX = e.clientX;
+      updatePointerNDC(e);
+
+      raycaster.setFromCamera(pointer, camera);
+
+      if (isViewingBack()) {
+        const cardHits = raycaster.intersectObjects(interactiveCards);
+        if (cardHits.length > 0) {
+          activeClickedCard = cardHits[0].object;
+        }
+      }
+
+      const targets = isViewingBack() ? [vinylMesh, ...interactiveCards] : [vinylMesh];
+      const discHits = raycaster.intersectObjects(targets);
+      if (discHits.length > 0) {
+        isScratching = true;
+        controls.enabled = false;
+        document.body.style.cursor = activeClickedCard ? 'pointer' : 'ew-resize';
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      updatePointerNDC(e);
+
+      if (isScratching && e.pointerId === activePointerId) {
+        const deltaX = e.clientX - lastClientX;
+        lastClientX = e.clientX;
+
+        if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 12) {
+          activeClickedCard = null;
+        }
+
+        const direction = isViewingBack() ? 1 : -1;
+        const deltaAngle = deltaX * 0.014 * direction;
+        discAngle += deltaAngle;
+        discVelocity = deltaAngle;
+        vinylAudio.updateScratch(deltaAngle, true);
+        return;
+      }
+
+      if (e.pointerType === 'mouse') {
+        raycaster.setFromCamera(pointer, camera);
+        if (isViewingBack()) {
+          const cardHits = raycaster.intersectObjects(interactiveCards);
+          if (cardHits.length > 0) {
+            hoveredCard = cardHits[0].object;
+            document.body.style.cursor = 'pointer';
+            hoverTip.style.opacity = '1';
+            hoverTip.style.left = `${e.clientX}px`;
+            hoverTip.style.top = `${e.clientY}px`;
+            hoverTip.innerText = `Open ${hoveredCard.userData.label} ↗`;
+            return;
+          }
+        }
+
+        hoveredCard = null;
+        const vinylHover = raycaster.intersectObject(vinylMesh);
+        document.body.style.cursor = vinylHover.length > 0 ? 'grab' : 'default';
+        hoverTip.style.opacity = '0';
+      }
+    });
+
+    function handlePointerRelease(e) {
+      if (e.pointerId !== activePointerId) return;
+      activePointerId = null;
+
+      if (isScratching) {
+        isScratching = false;
+        controls.enabled = true;
+        document.body.style.cursor = 'grab';
+      }
+
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      const tapTolerance = e.pointerType === 'touch' ? 14 : 8;
+
+      if (dist < tapTolerance && isViewingBack() && (activeClickedCard || hoveredCard)) {
+        const targetCard = activeClickedCard || hoveredCard;
+        activeClickedCard = targetCard;
+        const urlToOpen = targetCard.userData.url;
+
+        setTimeout(() => {
+          window.open(urlToOpen, '_blank', 'noopener,noreferrer');
+          activeClickedCard = null;
+        }, 200);
+      } else {
+        activeClickedCard = null;
+      }
+    }
+
+    window.addEventListener('pointerup', handlePointerRelease);
+    window.addEventListener('pointercancel', handlePointerRelease);
+
+    // ==========================================
+    // 10. UI Controls & Animation Loop
+    // ==========================================
+    let isBack = false;
+    let targetRotY = 0;
+
+    const flipBtn = document.getElementById('flip-btn');
+    const resetBtn = document.getElementById('reset-btn');
+
+    flipBtn.addEventListener('click', () => {
+      isBack = !isBack;
+      targetRotY = isBack ? Math.PI : 0;
+      flipBtn.innerText = isBack ? 'Flip to Front' : 'Flip to Links (01–05)';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      isBack = false;
+      targetRotY = 0;
+      discAngle = UPRIGHT_ANGLE;
+      discVelocity = 0;
+      activeClickedCard = null;
+      const cam = getResponsiveCameraSettings();
+      camera.position.set(cam.x, cam.y, cam.z);
+      controls.target.set(0, 0, 0);
+      flipBtn.innerText = 'Flip to Links (01–05)';
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      gl.uniform2f(uResLoc, bgCanvas.width, bgCanvas.height);
+      gl.uniform1f(uTimeLoc, t);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      cardGroup.rotation.y += (targetRotY - cardGroup.rotation.y) * 0.09;
+
+      if (!isScratching) {
+        discAngle += discVelocity;
+        discVelocity *= 0.92;
+        vinylAudio.updateScratch(discVelocity, false);
+      }
+      discAssembly.rotation.z = discAngle;
+
+      cardGroup.position.y = Math.sin(t * 1.4) * 0.035;
+
+      glintLight.position.x = Math.sin(t * 1.2) * 2.2;
+      glintLight.position.y = 1.4 + Math.cos(t * 0.9) * 0.8;
+
+      backCardsGroup.visible = isViewingBack();
+      interactiveCards.forEach((card) => {
+        const isClicked = card === activeClickedCard;
+        const isHover = card === hoveredCard;
+
+        let targetScale = 1.0;
+        let targetZ = 0;
+
+        if (isClicked) {
+          targetScale = 1.28;
+          targetZ = -0.04;
+        } else if (isHover) {
+          targetScale = 1.14;
+          targetZ = -0.02;
+        }
+
+        card.scale.lerp(new THREE.Vector3(targetScale, targetScale, 1), 0.22);
+        card.position.z += (targetZ - card.position.z) * 0.22;
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      resizeBg();
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      const cam = getResponsiveCameraSettings();
+      camera.position.set(cam.x, cam.y, cam.z);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
